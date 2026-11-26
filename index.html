@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salzburg Alpine · MapTiler 3D</title>
+<link rel="stylesheet" href="https://cdn.maptiler.com/maptiler-sdk-js/v4.2.1/maptiler-sdk.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=IBM+Plex+Mono:wght@400;500&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* palette: forest ink, map paper, copper */
+    --forest: #1f3a32;
+    --forest-2: #2c4d43;
+    --paper: #f6f1e7;
+    --paper-2: #ece4d6;
+    --ink: #26231f;
+    --ink-soft: #5d554c;
+    --rule: #d9cdb9;
+    --copper: #b0622e;
+    --copper-dark: #8f4b1f;
+    --copper-tint: #f3e2d2;
+
+    --serif: "Fraunces", Georgia, serif;
+    --sans: "Source Sans 3", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font-family: var(--sans); }
+  #map { position: absolute; inset: 0; }
+
+  /* ---------- map sheet ---------- */
+  .sheet {
+    position: absolute; top: 16px; left: 16px; width: 316px;
+    max-height: calc(100% - 32px); overflow: auto;
+    background: var(--paper); border-radius: 6px;
+    box-shadow: 0 10px 30px rgba(31, 58, 50, 0.18), 0 1px 2px rgba(31, 58, 50, 0.12);
+    font-size: 14px; line-height: 1.5;
+  }
+
+  /* header band */
+  header {
+    position: relative; background: var(--forest); color: var(--paper);
+    padding: 18px 14px 16px 20px; display: flex; gap: 8px; align-items: flex-start;
+    background-image:
+      repeating-radial-gradient(circle at 115% -20%, transparent 0 13px, rgba(246, 241, 231, 0.06) 13px 14px);
+  }
+  .titles { flex: 1; min-width: 0; }
+  .eyebrow { font-family: var(--sans); font-style: normal; font-weight: 600; font-size: 11px; letter-spacing: 0.18em;
+    text-transform: uppercase; color: #c9b89d; margin: 0 0 6px; }
+  header h1 { margin: 0; font-family: var(--serif); font-weight: 600; font-size: 30px; line-height: 1.05;
+    letter-spacing: -0.01em; font-variation-settings: "opsz" 96; }
+  header p { margin: 8px 0 0; font-family: var(--sans); font-style: normal; font-size: 14px; color: #ddd2c0; }
+
+  .icon-btn { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border: 0;
+    border-radius: 50%; background: rgba(246, 241, 231, 0.1); color: var(--paper); cursor: pointer; }
+  .icon-btn:hover, .icon-btn:focus-visible { background: rgba(246, 241, 231, 0.22); outline: none; }
+  .icon-btn svg { transition: transform 0.25s ease; }
+  .sheet.closed .icon-btn svg { transform: rotate(180deg); }
+  .sheet.closed .body, .sheet.closed .coords { display: none; }
+
+  .body { padding: 18px 20px 4px; }
+
+  /* tour */
+  .step h2 { margin: 2px 0 6px; font-family: var(--serif); font-weight: 600; font-size: 21px; line-height: 1.2;
+    color: var(--forest); font-variation-settings: "opsz" 48; }
+  .step p { margin: 0; color: var(--ink-soft); min-height: 5.6em; font-size: 14.5px; }
+  .tag { display: inline-block; margin-top: 12px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.02em;
+    color: var(--copper-dark); background: var(--copper-tint); padding: 3px 8px; border-radius: 3px; }
+
+  /* navigation: back · trail of waypoints · next */
+  .tour-nav { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+  .round { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+    cursor: pointer; border: 1.5px solid var(--rule); background: transparent; color: var(--ink);
+    transition: background 0.15s, border-color 0.15s; }
+  .round:hover:not(:disabled) { border-color: var(--ink-soft); }
+  .round.primary { border: 0; background: var(--forest); color: var(--paper); }
+  .round.primary:hover { background: var(--forest-2); }
+  .round:disabled { opacity: 0.35; cursor: default; }
+  .round:focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; }
+
+  .trail { flex: 1; display: flex; align-items: center; margin: 0; padding: 0; list-style: none; }
+  .trail li { display: flex; align-items: center; }
+  .trail li:not(:first-child) { flex: 1; }
+  /* the path between two waypoints: solid where you've been, dashed ahead */
+  .trail li:not(:first-child)::before { content: ""; flex: 1; height: 0; margin: 0 3px;
+    border-top: 2px dashed var(--rule); }
+  .trail li.reached:not(:first-child)::before { border-top-style: solid; border-color: var(--forest); }
+  .trail button { width: 26px; height: 26px; border-radius: 50%; padding: 0; cursor: pointer;
+    font: 600 12px var(--sans); display: grid; place-items: center;
+    border: 1.5px solid var(--rule); background: var(--paper); color: var(--ink-soft);
+    transition: background 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s; }
+  .trail button:hover { border-color: var(--ink-soft); color: var(--ink); }
+  .trail li.walked button { background: var(--forest); border-color: var(--forest); color: var(--paper); }
+  .trail button[aria-current="step"] { background: var(--copper); border-color: var(--copper); color: #fff;
+    box-shadow: 0 0 0 4px var(--copper-tint); }
+  .trail button:focus-visible { outline: 2px solid var(--copper); outline-offset: 3px; }
+  .reset { display: none; margin-top: 10px; font: 600 13px var(--sans); color: var(--copper-dark);
+    background: none; border: 0; padding: 4px 0; cursor: pointer; }
+  .reset:hover { text-decoration: underline; }
+  .reset.show { display: inline-block; }
+
+  /* layer chips */
+  .chips-label { margin: 20px 0 8px; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.16em;
+    text-transform: uppercase; color: var(--ink-soft); display: flex; align-items: center; gap: 10px; }
+  .chips-label::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { font: 13px var(--sans); min-height: 32px; padding: 0 12px 0 10px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--rule); background: transparent; color: var(--ink-soft);
+    display: inline-flex; align-items: center; gap: 7px; transition: background 0.15s, color 0.15s, border-color 0.15s; }
+  .chips button::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; }
+  .chips button[aria-pressed="true"] { background: var(--forest); border-color: var(--forest); color: var(--paper); }
+  .chips button[aria-pressed="true"]::before { background: #e3a66f; border-color: #e3a66f; }
+  .chips button:focus-visible { outline: 2px solid var(--copper); outline-offset: 1px; }
+
+  .error { margin-top: 12px; padding: 8px 10px; border-radius: 4px; background: #fbe9e4; color: #7a2a17; font-size: 13px; }
+  .error[hidden] { display: none; }
+
+  footer { margin-top: 18px; padding: 12px 0 14px; border-top: 1px solid var(--rule);
+    color: var(--ink-soft); font-size: 12px; line-height: 1.55; }
+  footer a { color: var(--copper-dark); }
+
+  /* live coordinate strip, like the margin data on a map sheet */
+  .coords { display: flex; justify-content: space-between; gap: 8px; padding: 9px 20px;
+    background: var(--paper-2); border-top: 1px solid var(--rule);
+    font-family: var(--mono); font-size: 11px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+  .coords b { font-weight: 500; color: var(--ink); }
+
+  @media (max-width: 600px) {
+    .sheet { top: auto; bottom: 16px; left: 16px; right: 16px; width: auto; max-height: 60%; }
+    header h1 { font-size: 24px; }
+    .step p { min-height: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="map" role="region" aria-label="3D map of Salzburg and the Untersberg"></div>
+
+<aside class="sheet" id="sheet" aria-label="Map title and controls">
+  <header>
+    <div class="titles">
+      <p class="eyebrow">Interactive map demo</p>
+      <h1>Salzburg Alpine</h1>
+      <p>designed by Demet Akbaba</p>
+    </div>
+    <button class="icon-btn" id="collapse" aria-expanded="true" aria-controls="sheet-body" aria-label="Collapse panel">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 10l5-5 5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </header>
+
+  <div class="body" id="sheet-body">
+    <section aria-label="Guided tour">
+      <div class="step" aria-live="polite">
+        <h2 id="step-title"></h2>
+        <p id="step-text"></p>
+        <span class="tag" id="step-tag"></span>
+      </div>
+      <nav class="tour-nav" aria-label="Tour">
+        <button id="prev" class="round" type="button" aria-label="Previous view">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <ol class="trail" id="trail"></ol>
+        <button id="next" class="round primary" type="button" aria-label="Next view">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </nav>
+      <button class="reset" id="reset" type="button">↺ Return to this view</button>
+    </section>
+
+    <div class="chips-label" id="chips-label">Layers</div>
+    <div class="chips" role="group" aria-labelledby="chips-label">
+      <button type="button" data-layer="terrain" aria-pressed="true">Terrain</button>
+      <button type="button" data-layer="buildings" aria-pressed="true">Buildings</button>
+      <button type="button" data-layer="cross" aria-pressed="true">Summit cross</button>
+      <button type="button" data-layer="pois" aria-pressed="false" title="Bus stops, parking, food, shops">Utility icons</button>
+    </div>
+    <div class="error" id="error" role="alert" hidden></div>
+
+    <footer>
+      Basemap styled in MapTiler Map Designer · MapTiler SDK 4.2.1 · @maptiler/3d 4.0.1 · AI-assisted code ·
+      <a href="style-study.html">hand-written MapLibre style</a><br>
+      © <a href="https://www.maptiler.com/copyright/">MapTiler</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>
+    </footer>
+  </div>
+
+  <div class="coords" aria-label="Map centre">
+    <span id="c-lat">—</span><span id="c-lon">—</span><span id="c-ele">—</span><span id="c-z">—</span>
+  </div>
+</aside>
+
+<script src="https://cdn.maptiler.com/maptiler-sdk-js/v4.2.1/maptiler-sdk.umd.min.js"></script>
+<script src="https://cdn.maptiler.com/maptiler-3d/v4.0.1/maptiler-3d.umd.min.js"></script>
+<script>
+maptilersdk.config.apiKey = "E0XC072P4rTF7yGXXvSd";
+const MY_STYLE = "01a21503-8520-7283-9280-15c1f9f6c95b";   // "Salzburg Alpine", made in MapTiler Map Designer
+const CROSS = [13.00474, 47.71803];                         // Salzburger Hochthron summit (from terrain-rgb)
+const EXAG = 1.4;
+const BUILDING_WARM = "#e3d9cb";
+const UTILITY_POIS = ["Transport", "Food", "Mall", "Outdoor shop", "Pharmacy", "Healthcare", "Sport", "Public", "Accommodation"];
+
+/* ---------- the tour: each stop pairs a camera with the design decision visible there ---------- */
+const STEPS = [
+  {
+    title: "A calmer Outdoor map",
+    text: "Starting from MapTiler Outdoor, I removed the hiking and cycling route overlays so terrain and settlements read first, then warmed the background to paper and muted the woods.",
+    tag: "Map Designer · basemap",
+    camera: { center: [13.03, 47.76], zoom: 10.6, pitch: 45, bearing: 0 }
+  },
+  {
+    title: "Old Town in 3D",
+    text: "Buildings are extruded from their height data and lit from the north-west, like the hillshade. Bus stops, parking and shop icons are hidden so they don't sit on top of the roofs.",
+    tag: "fill-extrusion · decluttering",
+    camera: { center: [13.0455, 47.7975], zoom: 16.2, pitch: 62, bearing: -28 }
+  },
+  {
+    title: "Untersberg relief",
+    text: "Terrain is exaggerated ×1.4 so the massif keeps its presence in a tilted view. Contours and hillshade come from the same elevation model, so lines and shading agree.",
+    tag: "terrain-rgb · ×1.4",
+    camera: { center: [13.00, 47.705], zoom: 12.9, pitch: 70, bearing: 160 }
+  },
+  {
+    title: "A summit cross in glTF",
+    text: "A 60-triangle, 5 KB model I generated as .glb, placed on the Salzburger Hochthron (1853 m) and clamped to the terrain. Scaled ×5: a symbolic size that stays readable.",
+    tag: "@maptiler/3d · glTF",
+    camera: { center: CROSS, zoom: 16.6, pitch: 72, bearing: 205 }
+  }
+];
+
+let current = 0;
+let layer3D;
+let terrainOn = true;
+
+const map = new maptilersdk.Map({
+  container: "map",
+  style: MY_STYLE,
+  ...STEPS[0].camera,
+  maxPitch: 85,
+  terrain: true,
+  terrainExaggeration: EXAG,
+  hash: true
+});
+
+const $ = (id) => document.getElementById(id);
+const showError = (msg) => { $("error").textContent = msg; $("error").hidden = false; };
+const has = (id) => !!map.getLayer(id);
+const setVis = (id, on) => has(id) && map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+
+/* ---------- layer logic ---------- */
+function setUtilityPois(on) {
+  UTILITY_POIS.forEach((id) => setVis(id, on));
+  if (has("Station")) {   // "Station" mixes bus and rail: keep rail stations always
+    map.setFilter("Station", ["all", ["==", ["geometry-type"], "Point"],
+      ["match", ["get", "class"], on ? ["bus", "railway"] : ["railway"], true, false]]);
+  }
+}
+function setBuildings3D(on) {
+  setVis("buildings-3d", on);
+  setVis("Building top", !on);   // fake-3D pixel offset; clashes with real extrusions
+}
+const LAYERS = {
+  terrain:   (on) => { terrainOn = on; on ? map.enableTerrain(EXAG) : map.disableTerrain(); updateCoords(); },
+  buildings: setBuildings3D,
+  cross:     (on) => layer3D && layer3D.getItem3D("summit-cross")?.modify({ visible: on }),
+  pois:      setUtilityPois
+};
+
+map.on("ready", async () => {
+  map.setLight({ anchor: "map", position: [1.4, 315, 50], color: "#fff8ee", intensity: 0.35 });
+
+  ["Building", "Building top"].forEach((id) => {
+    if (!has(id)) return;
+    map.setPaintProperty(id, "fill-color", BUILDING_WARM);
+    map.setPaintProperty(id, "fill-outline-color", "#d3c6b4");
+  });
+
+  const firstSymbol = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
+  map.addLayer({
+    id: "buildings-3d",
+    type: "fill-extrusion",
+    source: "maptiler_planet_v4",
+    "source-layer": "building",
+    minzoom: 14,
+    filter: ["!=", ["get", "underground"], true],
+    paint: {
+      "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "height"], 6],
+        0, "#ece5da", 15, BUILDING_WARM, 40, "#cdbfac"],
+      "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14, 0, 15, ["coalesce", ["get", "height"], 6]],
+      "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 14, 0, 15, ["coalesce", ["get", "height_min"], 0]],
+      "fill-extrusion-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0, 14.8, 0.94]
+    }
+  }, firstSymbol);
+
+  setBuildings3D(true);
+  setUtilityPois(false);
+  updateCoords();
+
+  try {
+    layer3D = new maptiler3d.Layer3D("models-3d");
+    map.addLayer(layer3D);
+    layer3D.setAmbientLight({ intensity: 2 });
+    layer3D.addPointLight("sun", { intensity: 30 });
+    await layer3D.addMeshFromURL("summit-cross", "models/summit-cross.glb", { lngLat: CROSS, heading: 25, scale: 5 });
+  } catch (err) {
+    console.error(err);
+    showError("The 3D model could not be loaded.");
+  }
+});
+map.on("error", (e) => console.error("map error:", e.error && e.error.message));
+
+/* ---------- live coordinate strip ---------- */
+function updateCoords() {
+  const c = map.getCenter();
+  const ele = map.queryTerrainElevation ? map.queryTerrainElevation(c) : null;
+  $("c-lat").innerHTML = `<b>${Math.abs(c.lat).toFixed(4)}°</b> ${c.lat >= 0 ? "N" : "S"}`;
+  $("c-lon").innerHTML = `<b>${Math.abs(c.lng).toFixed(4)}°</b> ${c.lng >= 0 ? "E" : "W"}`;
+  // queryTerrainElevation includes the exaggeration; divide it out to show real metres
+  $("c-ele").innerHTML = ele != null && terrainOn ? `<b>${Math.round(ele / EXAG)}</b> m` : "— m";
+  $("c-z").innerHTML = `z <b>${map.getZoom().toFixed(1)}</b>`;
+}
+let raf;
+map.on("move", () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(updateCoords); });
+
+/* ---------- tour UI ---------- */
+const trail = $("trail");
+STEPS.forEach((s, i) => {
+  const li = document.createElement("li");
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = i + 1;
+  b.title = s.title;
+  b.setAttribute("aria-label", `View ${i + 1} of ${STEPS.length}: ${s.title}`);
+  b.addEventListener("click", () => goTo(i));
+  li.append(b);
+  trail.append(li);
+});
+
+function render() {
+  const s = STEPS[current];
+  $("step-title").textContent = s.title;
+  $("step-text").textContent = s.text;
+  $("step-tag").textContent = s.tag;
+  [...trail.children].forEach((li, i) => {
+    li.classList.toggle("walked", i < current);    // waypoint already visited: filled circle
+    li.classList.toggle("reached", i <= current);  // path leading into it: solid line
+    const b = li.firstChild;
+    i === current ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current");
+  });
+  $("prev").disabled = current === 0;
+  const last = current === STEPS.length - 1;
+  $("next").setAttribute("aria-label", last ? "Start the tour again" : "Next view");
+  $("next").innerHTML = last
+    ? '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8a4.5 4.5 0 1 0 1.4-3.3M3.5 2.5v2.6h2.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    : '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  $("reset").classList.remove("show");
+}
+
+function goTo(i, fly = true) {
+  current = (i + STEPS.length) % STEPS.length;
+  render();
+  if (fly) map.flyTo({ ...STEPS[current].camera, duration: 3500, essential: true });
+}
+
+$("prev").addEventListener("click", () => current > 0 && goTo(current - 1));
+$("next").addEventListener("click", () => goTo(current + 1));
+$("reset").addEventListener("click", () => goTo(current));
+map.on("dragstart", () => $("reset").classList.add("show"));
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, textarea") || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === "ArrowRight" && e.shiftKey) goTo(current + 1);
+  if (e.key === "ArrowLeft" && e.shiftKey && current > 0) goTo(current - 1);
+});
+
+/* ---------- chips ---------- */
+document.querySelectorAll(".chips button").forEach((b) => b.addEventListener("click", () => {
+  const on = b.getAttribute("aria-pressed") !== "true";
+  b.setAttribute("aria-pressed", String(on));
+  LAYERS[b.dataset.layer](on);
+}));
+
+/* ---------- collapse ---------- */
+const sheet = $("sheet"), collapse = $("collapse");
+collapse.addEventListener("click", () => {
+  const closed = sheet.classList.toggle("closed");
+  collapse.setAttribute("aria-expanded", String(!closed));
+  collapse.setAttribute("aria-label", closed ? "Expand panel" : "Collapse panel");
+});
+if (window.matchMedia("(max-width: 600px)").matches) collapse.click();
+
+render();
+</script>
+</body>
+</html>

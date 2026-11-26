@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salzburg Alpine · MapLibre style study</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f7f4ee;
+    --ink: #2f2925;
+    --ink-soft: #6b6058;
+    --rule: #e2d9cc;
+    --accent: #9a6b3f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink);
+    font-family: "Noto Sans", system-ui, sans-serif; }
+  #map { position: absolute; inset: 0; }
+
+  .panel {
+    position: absolute; top: 16px; left: 16px; width: 330px; max-height: calc(100% - 32px);
+    overflow: auto; background: rgba(247, 244, 238, 0.95); border: 1px solid var(--rule);
+    border-radius: 10px; padding: 18px 18px 14px; box-shadow: 0 6px 24px rgba(47, 41, 37, 0.12);
+    font-size: 13px; line-height: 1.5;
+  }
+  .panel h1 { font-size: 19px; margin: 0 0 2px; letter-spacing: 0.01em; }
+  .panel .sub { color: var(--ink-soft); margin: 0 0 14px; font-size: 12px; }
+  .panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em;
+    color: var(--accent); margin: 16px 0 6px; }
+  .views { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  button.view {
+    font: inherit; font-size: 12px; text-align: left; padding: 7px 9px; border-radius: 6px;
+    border: 1px solid var(--rule); background: #fff; color: var(--ink); cursor: pointer;
+  }
+  button.view:hover, button.view:focus-visible { border-color: var(--accent); outline: none; }
+  button.view small { display: block; color: var(--ink-soft); font-size: 10.5px; }
+  label.toggle { display: flex; align-items: center; gap: 8px; margin: 4px 0; cursor: pointer; }
+  .notes p { margin: 0 0 8px; }
+  .notes b { font-weight: 600; }
+  .swatches { display: flex; gap: 4px; margin: 6px 0 2px; flex-wrap: wrap; }
+  .swatches span { width: 22px; height: 22px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.08); }
+  .icons { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+  .icons figure { margin: 0; text-align: center; font-size: 10px; color: var(--ink-soft); }
+  .icons canvas { display: block; margin: 0 auto 2px; }
+  .zoom { position: absolute; right: 16px; bottom: 30px; background: rgba(247,244,238,0.92);
+    border: 1px solid var(--rule); border-radius: 6px; padding: 4px 9px; font-size: 12px;
+    font-variant-numeric: tabular-nums; }
+  .foot { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--rule);
+    color: var(--ink-soft); font-size: 11.5px; }
+  .foot a { color: var(--accent); }
+  #collapse { position: absolute; top: 12px; right: 12px; border: 0; background: none;
+    font-size: 18px; cursor: pointer; color: var(--ink-soft); }
+  .panel.closed { width: auto; padding: 10px 44px 10px 14px; }
+  .panel.closed .body { display: none; }
+  .panel.closed h1 { font-size: 14px; margin: 0; }
+  .panel.closed .sub { display: none; }
+
+  @media (max-width: 600px) {
+    .panel { left: 16px; right: 16px; width: auto; top: auto; bottom: 16px; max-height: 50%; }
+  }
+</style>
+</head>
+<body>
+<div id="map" role="region" aria-label="Interactive map of the Salzburg Alps"></div>
+
+<aside class="panel" id="panel">
+  <button id="collapse" aria-label="Collapse panel" aria-expanded="true">–</button>
+  <h1>Salzburg Alpine</h1>
+  <p class="sub">A MapLibre GL style study by Demet Akbaba · MapTiler vector tiles, contours &amp; terrain</p>
+  <div class="body">
+    <h2>Views</h2>
+    <div class="views">
+      <button class="view" data-view="overview">Overview<small>z 8.6 · the region</small></button>
+      <button class="view" data-view="oldtown">Old Town 3D<small>z 16 · buildings</small></button>
+      <button class="view" data-view="untersberg">Untersberg<small>z 13 · terrain &amp; huts</small></button>
+      <button class="view" data-view="glockner">Großglockner<small>z 13 · glacier contours</small></button>
+      <button class="view" data-view="dachstein">Dachstein<small>z 12 · massif</small></button>
+      <button class="view" data-view="lakes">Salzkammergut<small>z 11 · lakes</small></button>
+    </div>
+
+    <h2>Layers</h2>
+    <label class="toggle"><input type="checkbox" id="t-terrain" checked> 3D terrain (×1.3)</label>
+    <label class="toggle"><input type="checkbox" id="t-hillshade" checked> Hillshade</label>
+    <label class="toggle"><input type="checkbox" id="t-contours" checked> Contours</label>
+    <label class="toggle"><input type="checkbox" id="t-buildings" checked> 3D buildings</label>
+
+    <h2>Design notes</h2>
+    <div class="notes">
+      <p><b>One light source.</b> Hillshade and the 3D-building light both come from the north-west (315°), so relief and buildings cast shadow the same way and the 3D view reads as one scene.</p>
+      <p><b>Paper, not screen.</b> A warm paper base with muted landcover keeps the relief as the main figure; colour is saved for water, roads and glaciers.</p>
+      <div class="swatches" aria-label="Palette">
+        <span style="background:#f3efe6" title="paper #f3efe6"></span>
+        <span style="background:#c3d4ae" title="forest #c3d4ae"></span>
+        <span style="background:#e6e0d6" title="rock #e6e0d6"></span>
+        <span style="background:#f2f8fb" title="ice #f2f8fb"></span>
+        <span style="background:#a7cde0" title="water #a7cde0"></span>
+        <span style="background:#f2b866" title="motorway #f2b866"></span>
+        <span style="background:#9a7a58" title="contour #9a7a58"></span>
+        <span style="background:#5e5047" title="shadow #5e5047"></span>
+      </div>
+      <p><b>Zoom hierarchy.</b> Motorways and cities carry the small scales; secondary roads come in at z9, index contours at z10, minor contours, streets and huts at z12–13, and flat buildings hand over to extrusions between z14 and z15.</p>
+      <p><b>Contours that know about ice.</b> Contours turn glacier blue where they cross ice, so glaciers stay readable even under hillshade.</p>
+      <p><b>Type.</b> Noto Sans throughout: bold for cities, regular for settlements, italic for water and peaks. Peaks stack name over elevation so the number never competes with the name.</p>
+      <p><b>Icons.</b> A small custom set in one visual language (ink fill, white halo) drawn in code:</p>
+      <div class="icons" id="icon-legend"></div>
+    </div>
+
+    <div class="foot">
+      Style written by hand in the MapLibre style spec (<a href="style.json">style.json</a>), with AI assistance for editing and checking expressions.
+      Data © <a href="https://www.maptiler.com/copyright/">MapTiler</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.
+    </div>
+  </div>
+</aside>
+<div class="zoom" id="zoom" aria-live="polite">z 8.6</div>
+
+<script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+<script>
+const KEY = "E0XC072P4rTF7yGXXvSd";
+
+const VIEWS = {
+  overview:   { center: [13.05, 47.6],     zoom: 8.6,  pitch: 0,  bearing: 0 },
+  oldtown:    { center: [13.0455, 47.7975], zoom: 16.1, pitch: 62, bearing: -28 },
+  untersberg: { center: [12.995, 47.715],  zoom: 13.2, pitch: 68, bearing: 160 },
+  glockner:   { center: [12.705, 47.08],   zoom: 13.0, pitch: 70, bearing: -40 },
+  dachstein:  { center: [13.62, 47.48],    zoom: 12.2, pitch: 66, bearing: 200 },
+  lakes:      { center: [13.38, 47.78],    zoom: 10.8, pitch: 45, bearing: 0 }
+};
+
+/* ---------- Icons: one visual language, drawn in code ---------- */
+const INK = "#5a4636";
+const ICONS = {
+  "sa-peak":      { fill: "#6b4f37", path: "M10 3 L17 16 L3 16 Z", cap: "M10 3 L12.6 7.8 L10.9 7 L10 8.2 L9.1 7 L7.4 7.8 Z" },
+  "sa-hut":       { fill: "#8a3f2a", path: "M10 3 L17 9 L15.5 9 L15.5 16 L4.5 16 L4.5 9 L3 9 Z" },
+  "sa-castle":    { fill: INK, path: "M4 16 L4 6 L6 6 L6 8 L8 8 L8 6 L12 6 L12 8 L14 8 L14 6 L16 6 L16 16 L11.5 16 L11.5 12 A1.5 1.5 0 0 0 8.5 12 L8.5 16 Z" },
+  "sa-church":    { fill: INK, path: "M9 3 L11 3 L11 6 L14 6 L14 8 L11 8 L11 17 L9 17 L9 8 L6 8 L6 6 L9 6 Z" },
+  "sa-station":   { fill: "#3d3631", path: "M5 4 H15 A2 2 0 0 1 17 6 V14 A2 2 0 0 1 15 16 H5 A2 2 0 0 1 3 14 V6 A2 2 0 0 1 5 4 Z", inner: "M6.5 8.5 H13.5 V10.5 H6.5 Z" },
+  "sa-viewpoint": { fill: "#6b4f37", path: "M10 10 L4 3 A9 9 0 0 1 16 3 Z", dot: true }
+};
+const PR = 2, SIZE = 20;
+
+function drawIcon(name, ctx) {
+  const d = ICONS[name];
+  ctx.save();
+  ctx.scale(PR, PR);
+  const shape = new Path2D(d.path);
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(255,253,248,0.95)";
+  ctx.lineWidth = 3;
+  ctx.stroke(shape);
+  ctx.fillStyle = d.fill;
+  ctx.fill(shape);
+  if (d.cap) { ctx.fillStyle = "#ffffff"; ctx.fill(new Path2D(d.cap)); }
+  if (d.inner) { ctx.fillStyle = "#ffffff"; ctx.fill(new Path2D(d.inner)); }
+  if (d.dot) {
+    ctx.beginPath(); ctx.arc(10, 12.5, 2.6, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(255,253,248,0.95)"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = d.fill; ctx.fill();
+  }
+  ctx.restore();
+}
+
+function iconImage(name) {
+  const c = document.createElement("canvas");
+  c.width = c.height = SIZE * PR;
+  const ctx = c.getContext("2d");
+  drawIcon(name, ctx);
+  return ctx.getImageData(0, 0, c.width, c.height);
+}
+
+const legend = document.getElementById("icon-legend");
+const LABELS = { "sa-peak": "peak", "sa-hut": "alpine hut", "sa-castle": "castle", "sa-church": "church", "sa-station": "station", "sa-viewpoint": "viewpoint" };
+for (const name of Object.keys(ICONS)) {
+  const fig = document.createElement("figure");
+  const c = document.createElement("canvas");
+  c.width = c.height = SIZE * PR; c.style.width = c.style.height = SIZE + "px";
+  drawIcon(name, c.getContext("2d"));
+  fig.append(c, LABELS[name]);
+  legend.append(fig);
+}
+
+/* ---------- Map ---------- */
+async function init() {
+  const raw = await (await fetch("style.json")).text();
+  const style = JSON.parse(raw.replaceAll("__KEY__", KEY));
+
+  const params = new URLSearchParams(location.search);
+  const start = VIEWS[params.get("view")] || VIEWS.overview;
+
+  const map = new maplibregl.Map({
+    container: "map",
+    style,
+    ...start,
+    maxPitch: 80,
+    hash: true,
+    attributionControl: { compact: true },
+    canvasContextAttributes: { preserveDrawingBuffer: params.has("capture") }
+  });
+  window.map = map;
+
+  map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+  map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
+
+  map.on("styleimagemissing", (e) => {
+    if (ICONS[e.id] && !map.hasImage(e.id)) map.addImage(e.id, iconImage(e.id), { pixelRatio: PR });
+  });
+  map.on("error", (e) => console.error("map error:", e.error && e.error.message));
+
+  const zoomEl = document.getElementById("zoom");
+  const showZoom = () => { zoomEl.textContent = "z " + map.getZoom().toFixed(1); };
+  map.on("zoom", showZoom);
+
+  document.querySelectorAll("button.view").forEach((b) =>
+    b.addEventListener("click", () => map.flyTo({ ...VIEWS[b.dataset.view], duration: 3500, essential: true }))
+  );
+
+  const setVis = (ids, on) => ids.forEach((id) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", on ? "visible" : "none"));
+  document.getElementById("t-terrain").addEventListener("change", (e) =>
+    map.setTerrain(e.target.checked ? { source: "terrain-dem", exaggeration: 1.3 } : null));
+  document.getElementById("t-hillshade").addEventListener("change", (e) => setVis(["hillshade"], e.target.checked));
+  document.getElementById("t-contours").addEventListener("change", (e) =>
+    setVis(["contour-minor", "contour-index", "contour-label"], e.target.checked));
+  document.getElementById("t-buildings").addEventListener("change", (e) => setVis(["building-3d"], e.target.checked));
+
+  const panel = document.getElementById("panel");
+  const btn = document.getElementById("collapse");
+  btn.addEventListener("click", () => {
+    const closed = panel.classList.toggle("closed");
+    btn.textContent = closed ? "+" : "–";
+    btn.setAttribute("aria-expanded", String(!closed));
+  });
+}
+init();
+</script>
+</body>
+</html>
