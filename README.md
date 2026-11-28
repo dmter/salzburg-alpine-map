@@ -26,8 +26,8 @@ An interactive 3D map demo of Salzburg and the Untersberg, built on MapTiler.
 - **One light direction.** 3D buildings are lit from the north-west (315°), matching the hillshade.
   Flat footprints share the extrusion colour, and the style's fake-3D "Building top" offset is switched off
   while real extrusions are on.
-- **Symbolic scale for the model.** The summit cross is a 60-triangle, 5 KB `.glb` scaled ×5 so it stays
-  legible from a mountain-scale camera. Its position comes from the highest terrain-rgb cell on the summit.
+- **Symbolic scale for the model.** The summit cross is a 60-triangle, 5 KB `.glb` scaled ×15 (about 60 m tall) so it
+  stays legible above the summit label from a mountain-scale camera. Its position comes from the highest terrain-rgb cell on the summit.
 
 ## Files
 

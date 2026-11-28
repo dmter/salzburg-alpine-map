@@ -222,9 +222,11 @@ const STEPS = [
   },
   {
     title: "A summit cross in glTF",
-    text: "A 60-triangle, 5 KB model I generated as .glb, placed on the Salzburger Hochthron (1853 m) and clamped to the terrain. Scaled ×5: a symbolic size that stays readable.",
+    text: "A 60-triangle, 5 KB model I generated as .glb, placed on the Salzburger Hochthron (1853 m) and clamped to the terrain. Scaled ×15 (about 60 m): a symbolic size, so it stays readable above the summit label.",
     tag: "@maptiler/3d · glTF",
-    camera: { center: CROSS, zoom: 16.6, pitch: 72, bearing: 205 }
+    // camera stands north-west of the summit, looking south-east past the cross;
+    // a closer/steeper camera collides with the exaggerated terrain
+    camera: { center: [13.0040, 47.7188], zoom: 16.3, pitch: 60, bearing: 160 }
   }
 ];
 
@@ -301,7 +303,7 @@ map.on("ready", async () => {
     map.addLayer(layer3D);
     layer3D.setAmbientLight({ intensity: 2 });
     layer3D.addPointLight("sun", { intensity: 30 });
-    await layer3D.addMeshFromURL("summit-cross", "models/summit-cross.glb", { lngLat: CROSS, heading: 25, scale: 5 });
+    await layer3D.addMeshFromURL("summit-cross", "models/summit-cross.glb", { lngLat: CROSS, heading: 25, scale: 15 });
   } catch (err) {
     console.error(err);
     showError("The 3D model could not be loaded.");
@@ -359,7 +361,20 @@ function render() {
 function goTo(i, fly = true) {
   current = (i + STEPS.length) % STEPS.length;
   render();
-  if (fly) map.flyTo({ ...STEPS[current].camera, duration: 3500, essential: true });
+  if (!fly) return;
+  const cam = STEPS[current].camera, step = current;
+  map.flyTo({ ...cam, duration: 3500, essential: true });
+  // With exaggerated terrain, MapLibre's camera-collision check stops long flights
+  // short (too far out, too flat) near steep summits. If the flight ended at the
+  // right place and heading but short of the target, finish with a jump. If the
+  // visitor dragged or rotated the map during the flight, leave it alone.
+  map.once("moveend", () => {
+    if (step !== current) return;
+    const c = map.getCenter(), t = maptilersdk.LngLat.convert(cam.center);
+    const samePlace = c.distanceTo(t) < 150 && Math.abs(map.getBearing() - cam.bearing) < 2;
+    const short = Math.abs(map.getZoom() - cam.zoom) > 0.05 || Math.abs(map.getPitch() - cam.pitch) > 1;
+    if (samePlace && short) map.jumpTo(cam);
+  });
 }
 
 $("prev").addEventListener("click", () => current > 0 && goTo(current - 1));
