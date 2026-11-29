@@ -364,16 +364,18 @@ function goTo(i, fly = true) {
   if (!fly) return;
   const cam = STEPS[current].camera, step = current;
   map.flyTo({ ...cam, duration: 3500, essential: true });
-  // With exaggerated terrain, MapLibre's camera-collision check stops long flights
-  // short (too far out, too flat) near steep summits. If the flight ended at the
-  // right place and heading but short of the target, finish with a jump. If the
-  // visitor dragged or rotated the map during the flight, leave it alone.
+  // With exaggerated terrain, a flight can end in the wrong state: the camera-
+  // collision check stops it short near steep summits (too far out, too flat), and
+  // after flying from the summit to the valley MapLibre keeps the summit as the
+  // camera's reference height, so the view hangs ~2 km too high. If the flight
+  // ended at the right place and heading, finish with a jump to the exact camera,
+  // which also refreshes the reference height. If the visitor dragged or rotated
+  // the map during the flight, leave it alone.
   map.once("moveend", () => {
     if (step !== current) return;
     const c = map.getCenter(), t = maptilersdk.LngLat.convert(cam.center);
     const samePlace = c.distanceTo(t) < 150 && Math.abs(map.getBearing() - cam.bearing) < 2;
-    const short = Math.abs(map.getZoom() - cam.zoom) > 0.05 || Math.abs(map.getPitch() - cam.pitch) > 1;
-    if (samePlace && short) map.jumpTo(cam);
+    if (samePlace) map.jumpTo(cam);
   });
 }
 
