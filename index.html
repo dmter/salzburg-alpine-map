@@ -27,8 +27,14 @@
     --mono: "IBM Plex Mono", ui-monospace, monospace;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font-family: var(--sans); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); color: var(--ink); font-family: var(--sans); }
   #map { position: absolute; inset: 0; }
+  /* GeoSplats has its own WebGPU map; it is laid over #map in the splat step only */
+  #splat-map { position: absolute; inset: 0; overflow: hidden; background: var(--paper); }
+  #splat-map[hidden] { display: none; }
+  .note { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid var(--copper); background: #f6ead9;
+    font-size: 13px; color: var(--ink); }
+  .chips.off button { opacity: 0.45; pointer-events: none; }
 
   /* ---------- map sheet ---------- */
   .sheet {
@@ -137,6 +143,7 @@
 </head>
 <body>
 <div id="map" role="region" aria-label="3D map of Salzburg and the Untersberg"></div>
+<div id="splat-map" role="region" aria-label="GeoSplats view of the Sphaera on Kapitelplatz" hidden></div>
 
 <aside class="sheet" id="sheet" aria-label="Map title and controls">
   <header>
@@ -156,6 +163,7 @@
         <h2 id="step-title"></h2>
         <p id="step-text"></p>
         <span class="tag" id="step-tag"></span>
+        <p class="note" id="step-note" hidden></p>
       </div>
       <nav class="tour-nav" aria-label="Tour">
         <button id="prev" class="round" type="button" aria-label="Previous view">
@@ -179,7 +187,7 @@
     <div class="error" id="error" role="alert" hidden></div>
 
     <footer>
-      Basemap styled in MapTiler Map Designer · MapTiler SDK 4.2.1 · @maptiler/3d 4.0.1 · AI-assisted code ·
+      Basemap styled in MapTiler Map Designer · MapTiler SDK 4.2.1 · @maptiler/3d 4.0.1 · GeoSplats SDK 1.2.1 · AI-assisted code ·
       <a href="style-study.html">hand-written MapLibre style</a><br>
       © <a href="https://www.maptiler.com/copyright/">MapTiler</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>
     </footer>
@@ -229,6 +237,23 @@ const STEPS = [
     camera: { center: [13.0040, 47.7188], zoom: 16.3, pitch: 60, bearing: 160 }
   }
 ];
+
+/* ---------- GeoSplats step (added only if the splat file exists) ---------- */
+const GEOSPLATS_SDK = "https://cdn.maptiler.com/maptiler-geosplats/v1.2.1/maptiler-geosplats";
+const SPLAT = {
+  url: "models/sphaera.ply",              // prepared with tools/prepare_splat.py
+  center: [13.0460491, 47.7973834],       // Sphaera, Kapitelplatz (OpenStreetMap)
+  camera: { center: [13.04592, 47.79728], zoom: 19.4, pitch: 62, bearing: -15 },
+  // MapLibre view without WebGPU; a lower/steeper camera ends up inside the buildings below the fortress
+  fallback: { center: [13.0461, 47.7973], zoom: 17.0, pitch: 50, bearing: -15 }
+};
+const SPLAT_STEP = {
+  splat: true,
+  title: "The Sphaera as a GeoSplat",
+  text: "The golden Sphaera on Kapitelplatz, captured on my phone as a Gaussian splat and placed with MapTiler GeoSplats on Outdoor and terrain. A small script levels, scales and turns the capture so it stands where OpenStreetMap puts it.",
+  tag: "GeoSplats · Gaussian splat",
+  camera: SPLAT.fallback
+};
 
 let current = 0;
 let layer3D;
@@ -326,17 +351,21 @@ map.on("move", () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(up
 
 /* ---------- tour UI ---------- */
 const trail = $("trail");
-STEPS.forEach((s, i) => {
-  const li = document.createElement("li");
-  const b = document.createElement("button");
-  b.type = "button";
-  b.textContent = i + 1;
-  b.title = s.title;
-  b.setAttribute("aria-label", `View ${i + 1} of ${STEPS.length}: ${s.title}`);
-  b.addEventListener("click", () => goTo(i));
-  li.append(b);
-  trail.append(li);
-});
+function buildTrail() {
+  trail.replaceChildren();
+  STEPS.forEach((s, i) => {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = i + 1;
+    b.title = s.title;
+    b.setAttribute("aria-label", `View ${i + 1} of ${STEPS.length}: ${s.title}`);
+    b.addEventListener("click", () => goTo(i));
+    li.append(b);
+    trail.append(li);
+  });
+}
+buildTrail();
 
 function render() {
   const s = STEPS[current];
@@ -361,19 +390,30 @@ function render() {
 function goTo(i, fly = true) {
   current = (i + STEPS.length) % STEPS.length;
   render();
+  const splatStep = !!STEPS[current].splat;
+  document.querySelector(".chips").classList.toggle("off", splatStep);
+  $("step-note").hidden = true;
+  if (splatStep && navigator.gpu) { showSplat(); return; }
+  hideSplat();
+  if (splatStep) {
+    $("step-note").textContent = "The GeoSplat needs WebGPU, which this browser does not offer. Open the page in Chrome, Edge or Safari to see it; here is the square in 3D instead.";
+    $("step-note").hidden = false;
+  }
   if (!fly) return;
   const cam = STEPS[current].camera, step = current;
   map.flyTo({ ...cam, duration: 3500, essential: true });
-  // With exaggerated terrain, MapLibre's camera-collision check stops long flights
-  // short (too far out, too flat) near steep summits. If the flight ended at the
-  // right place and heading but short of the target, finish with a jump. If the
-  // visitor dragged or rotated the map during the flight, leave it alone.
+  // With exaggerated terrain, a flight can end in the wrong state: the camera-
+  // collision check stops it short near steep summits (too far out, too flat), and
+  // after flying from the summit to the valley MapLibre keeps the summit as the
+  // camera's reference height, so the view hangs ~2 km too high. If the flight
+  // ended at the right place and heading, finish with a jump to the exact camera,
+  // which also refreshes the reference height. If the visitor dragged or rotated
+  // the map during the flight, leave it alone.
   map.once("moveend", () => {
     if (step !== current) return;
     const c = map.getCenter(), t = maptilersdk.LngLat.convert(cam.center);
     const samePlace = c.distanceTo(t) < 150 && Math.abs(map.getBearing() - cam.bearing) < 2;
-    const short = Math.abs(map.getZoom() - cam.zoom) > 0.05 || Math.abs(map.getPitch() - cam.pitch) > 1;
-    if (samePlace && short) map.jumpTo(cam);
+    if (samePlace) map.jumpTo(cam);
   });
 }
 
@@ -403,6 +443,64 @@ collapse.addEventListener("click", () => {
   collapse.setAttribute("aria-label", closed ? "Expand panel" : "Collapse panel");
 });
 if (window.matchMedia("(max-width: 600px)").matches) collapse.click();
+
+/* ---------- GeoSplats view ---------- */
+let gs = null;   // { map, model } once created
+function hideSplat() { if (!$("splat-map").hidden) { $("splat-map").hidden = true; updateCoords(); } }
+
+function splatCoords() {   // the coordinate strip follows MapLibre; show the splat's place instead
+  const [lng, lat] = SPLAT.center;
+  const ele = map.queryTerrainElevation ? map.queryTerrainElevation(SPLAT.center) : null;
+  $("c-lat").innerHTML = `<b>${lat.toFixed(4)}°</b> N`;
+  $("c-lon").innerHTML = `<b>${lng.toFixed(4)}°</b> E`;
+  $("c-ele").innerHTML = ele != null ? `<b>${Math.round(ele / EXAG)}</b> m` : "— m";
+  $("c-z").innerHTML = `z <b>${SPLAT.camera.zoom.toFixed(1)}</b>`;
+}
+
+async function showSplat() {
+  $("splat-map").hidden = false;
+  splatCoords();
+  if (gs) { gs.map.jumpTo(SPLAT.camera); return; }
+  try {
+    const { Map: GSMap, SplatModel, config } = await import(`${GEOSPLATS_SDK}.mjs`);
+    if (!document.querySelector(`link[href="${GEOSPLATS_SDK}.css"]`)) {
+      const css = document.createElement("link");
+      css.rel = "stylesheet"; css.href = `${GEOSPLATS_SDK}.css`;
+      document.head.append(css);
+    }
+    config.apiKey = maptilersdk.config.apiKey;
+    const gmap = new GSMap({ apiKey: config.apiKey, container: "splat-map", ...SPLAT.camera });
+    gs = { map: gmap, model: null };
+    gmap.on("load", () => {
+      gmap.setBasemap("outdoor-v4");   // raster basemap; custom styles are not served as raster on this plan
+      const model = new SplatModel({ model: new URL(SPLAT.url, location.href).href, center: SPLAT.center });
+      gs.model = model;
+      gmap.addSplatModel(model);
+      // the SDK has no load event for raw .ply files: wait until the model reports an altitude
+      const t0 = performance.now();
+      const wait = setInterval(() => {
+        const ready = !Number.isNaN(model.getAltitude());
+        if (!ready && performance.now() - t0 < 30000) return;
+        clearInterval(wait);
+        if (!ready) { showError("The GeoSplat could not be loaded."); return; }
+        model.snapToTerrain(() => gmap.jumpTo(SPLAT.camera));
+        gmap.jumpTo(SPLAT.camera);
+      }, 300);
+    });
+  } catch (err) {
+    console.error(err);
+    hideSplat();
+    showError("The GeoSplats view could not be started.");
+  }
+}
+
+// add the GeoSplats step only when the prepared splat is in the repository
+fetch(SPLAT.url, { method: "HEAD" }).then((r) => {
+  if (!r.ok) return;
+  STEPS.push(SPLAT_STEP);
+  buildTrail();
+  render();
+}).catch(() => {});
 
 render();
 </script>

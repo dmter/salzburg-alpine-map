@@ -15,6 +15,22 @@ An interactive 3D map demo of Salzburg and the Untersberg, built on MapTiler.
 | **Guided tour** | Four views, each paired with the design decision visible there |
 | **Style study** | [`style-study.html`](style-study.html): a second style for the same area, written by hand in the MapLibre style spec ([`style.json`](style.json)) |
 
+## GeoSplats step (Gaussian splat)
+
+A fifth tour step shows the **Sphaera on Kapitelplatz as a Gaussian splat**, placed with the
+[MapTiler GeoSplats SDK](https://docs.maptiler.com/geosplats-sdk/) 1.2.1 on Outdoor and terrain.
+The step appears automatically once `models/sphaera.ply` exists.
+
+- **Capture:** walk-around capture on a phone (Scaniverse, splat mode), exported as `.ply`.
+- **Preparation:** [`tools/prepare_splat.py`](tools/prepare_splat.py) levels, turns, crops and scales the
+  capture and puts the origin at the centre of the object's base.
+- **Calibration:** GeoSplats loads a static `.ply` directly when the model is given as a URL, but treats its
+  coordinates in internal units. I measured the conversion against OpenStreetMap: a 62.1 m test bar from the
+  Sphaera ended on the Kapitelschwemme fountain only with **1 m = cos(latitude) / 1024 units**, with axes
+  **x east, y up, z south**.
+- **Two maps:** GeoSplats renders with its own WebGPU map, so the step lays that map over the MapLibre map
+  and greys out the layer chips. Browsers without WebGPU get the square in 3D in MapLibre and a short note.
+
 ## Design decisions
 
 - **Calmer Outdoor map.** Hiking and cycling route overlays removed so terrain and settlements read first;
@@ -35,6 +51,7 @@ An interactive 3D map demo of Salzburg and the Untersberg, built on MapTiler.
 |---|---|
 | `index.html` | The demo: MapTiler SDK JS 4.2.1, @maptiler/3d 4.0.1 |
 | `models/summit-cross.glb` | The glTF model |
+| `tools/prepare_splat.py` | Prepares a Gaussian-splat `.ply` for GeoSplats (orientation, crop, scale; no dependencies) |
 | `tools/make_summit_cross.py` | Generates the `.glb` (no dependencies; writes the glTF 2.0 container directly) |
 | `style-study.html`, `style.json` | Hand-written MapLibre style study (48 layers, contours, hillshade, custom icons) |
 
