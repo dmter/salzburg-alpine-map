@@ -1924,35 +1924,14 @@
    ],
    "layout": {
     "icon-image": "sa-peak",
-    "text-field": [
-     "format",
-     [
-      "get",
-      "name"
-     ],
-     {},
-     "\n",
-     {},
-     [
-      "concat",
-      [
-       "to-string",
-       [
-        "get",
-        "ele"
-       ]
-      ],
-      " m"
-     ],
-     {
-      "font-scale": 0.82,
-      "text-font": [
-       "literal",
-       [
-        "Noto Sans Regular"
-       ]
-      ]
-     }
+    "text-field": ["case",
+        ["has", "ele"],
+        ["format",
+            ["get", "name"], {},
+            "\n", {},
+            ["concat", ["to-string", ["get", "ele"]], " m"], { "font-scale": 0.82, "text-font": ["literal", ["Noto Sans Regular"]] }
+        ],
+        ["format", ["get", "name"], {}]
     ],
     "text-font": [
      "Noto Sans Italic"
