@@ -447,11 +447,20 @@ function render() {
   $("reset").classList.remove("show");
 }
 
+// the space the panel takes, so that the camera can centre on the free part of the map
+function panelPadding() {
+  const r = $("sheet").getBoundingClientRect();
+  if ($("sheet").classList.contains("closed")) return { top: 0, right: 0, bottom: 0, left: 0 };
+  return window.matchMedia("(max-width: 600px)").matches
+    ? { top: 0, right: 0, left: 0, bottom: window.innerHeight - r.top }
+    : { top: 0, right: 0, bottom: 0, left: r.right };
+}
+
 function goTo(i, fly = true) {
   current = (i + STEPS.length) % STEPS.length;
   render();
   if (!fly) return;
-  const cam = STEPS[current].camera, step = current;
+  const cam = { ...STEPS[current].camera, padding: panelPadding() }, step = current;
   map.flyTo({ ...cam, duration: 3500, essential: true });
   // With exaggerated terrain, a flight can end in the wrong state: the camera-
   // collision check stops it short near steep summits (too far out, too flat), and
