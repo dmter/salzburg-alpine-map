@@ -270,7 +270,9 @@ const STEPS = [
     tag: "@maptiler/3d · glTF",
     // camera stands north-west of the summit, looking south-east past the cross;
     // a closer/steeper camera collides with the exaggerated terrain
-    camera: { center: [13.0040, 47.7188], zoom: 16.3, pitch: 60, bearing: 160 }
+    camera: { center: [13.0040, 47.7188], zoom: 16.3, pitch: 60, bearing: 160 },
+    // small screen: the panel leaves only the top 40 %, so aim at the cross itself and stand further back
+    phoneCamera: { center: CROSS, zoom: 15.6 }
   },
   {
     title: "The Sphaera, scanned",
@@ -460,7 +462,9 @@ function goTo(i, fly = true) {
   current = (i + STEPS.length) % STEPS.length;
   render();
   if (!fly) return;
-  const cam = { ...STEPS[current].camera, padding: panelPadding() }, step = current;
+  const s = STEPS[current], step = current;
+  const small = window.matchMedia("(max-width: 600px)").matches;
+  const cam = { ...s.camera, ...(small && s.phoneCamera), padding: panelPadding() };
   map.flyTo({ ...cam, duration: 3500, essential: true });
   // With exaggerated terrain, a flight can end in the wrong state: the camera-
   // collision check stops it short near steep summits (too far out, too flat), and
