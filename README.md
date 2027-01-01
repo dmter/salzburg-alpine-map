@@ -37,6 +37,9 @@ An interactive 3D map demo of Salzburg and the Untersberg, built on MapTiler.
   gets a 267,000-splat `.splat` (8.5 MB) cropped to 18 m around the sphere.
 - **Street level belongs to the scan.** MapTiler building data stops at z15; overzoomed past ~z17 on exaggerated
   terrain the extrusions render as oversized walls, so they fade out by z17.5 and flat footprints take over.
+- **Views centred on the free map.** Each tour view is padded by the size of the text panel, so its subject sits in
+  the part of the map that stays visible. On phones the panel covers the lower part of the screen, so the summit step
+  has its own camera, aimed at the cross from further back.
 
 ## Files
 
@@ -48,6 +51,7 @@ An interactive 3D map demo of Salzburg and the Untersberg, built on MapTiler.
 | `models/sphaera-points.glb`, `models/sphaera.splat` | The Sphaera scan: point cloud for the map, Gaussian splat for the viewer |
 | `tools/sphaera_align.py`, `tools/sphaera_export.py`, `tools/mvt.py` | Ground detection and wall-to-building fit (needs `numpy` and `MAPTILER_KEY`), export to GLB and `.splat`, a minimal vector-tile decoder. The raw 103 MB scan is not in the repo |
 | `style-study.html`, `style.json` | Hand-written MapLibre style study (48 layers, contours, hillshade, custom icons) |
+| `CHANGELOG.md` | Notable changes by date |
 
 ## Run locally
 
@@ -65,3 +69,7 @@ tuning at each zoom level are mine.
 ## Data
 
 © [MapTiler](https://www.maptiler.com/copyright/) © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+
+## License
+
+[GNU General Public License v3.0](LICENSE)
