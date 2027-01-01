@@ -412,6 +412,7 @@ function updateCoords() {
 }
 let raf;
 map.on("move", () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(updateCoords); });
+map.on("idle", updateCoords);
 
 /* ---------- tour UI ---------- */
 const trail = $("trail");
